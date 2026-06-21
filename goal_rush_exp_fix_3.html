@@ -1,0 +1,1511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Mini Football</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+body {
+  background:#2d7a3a;
+  display:flex; align-items:center; justify-content:center;
+  min-height:100vh; overflow:hidden;
+  font-family:'Arial Black', Arial, sans-serif;
+  touch-action:none;
+}
+#app {
+  position:relative;
+  width:min(100vw,420px);
+  height:min(100vh,760px);
+  overflow:hidden;
+  border-radius:18px;
+  box-shadow:0 12px 48px rgba(0,0,0,0.35);
+}
+#bg-canvas {
+  position:absolute; inset:0; width:100%; height:100%;
+  border-radius:18px; z-index:0;
+  filter:blur(0px); transition:filter 0.6s ease;
+}
+#bg-canvas.blurred { filter:blur(7px) brightness(0.65); }
+#game-canvas {
+  position:absolute; inset:0; width:100%; height:100%;
+  border-radius:18px; z-index:1;
+  opacity:0; transition:opacity 0.7s ease; pointer-events:none;
+}
+#game-canvas.active { opacity:1; pointer-events:all; }
+
+/* HOMESCREEN */
+#homescreen {
+  position:absolute; inset:0; z-index:10;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  border-radius:18px; opacity:1; transition:opacity 0.7s ease;
+  pointer-events:all; padding:32px 24px;
+}
+#homescreen.hidden { opacity:0; pointer-events:none; }
+.home-badge {
+  background:rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.22);
+  border-radius:30px; padding:4px 16px;
+  color:rgba(255,255,255,0.75); font-size:11px; letter-spacing:3px; font-weight:700;
+  margin-bottom:10px;
+}
+.home-title {
+  font-size:42px; font-weight:900; color:#fff;
+  letter-spacing:2px; line-height:1.05;
+  text-shadow:0 3px 16px rgba(0,0,0,0.4); text-align:center; margin-bottom:44px;
+}
+.home-title span { color:#a8f0b8; }
+.home-btn {
+  width:100%; background:#fff; color:#1a6630; border:none; border-radius:14px;
+  padding:16px; font-size:17px; font-weight:900; letter-spacing:1px; cursor:pointer;
+  transition:transform 0.1s; box-shadow:0 4px 20px rgba(0,0,0,0.18);
+  margin-bottom:10px; display:flex; align-items:center; justify-content:center; gap:10px;
+}
+.home-btn:active { transform:scale(0.97); }
+.home-btn.outline {
+  background:rgba(255,255,255,0.12); color:#fff;
+  border:1.5px solid rgba(255,255,255,0.35); box-shadow:none;
+}
+.home-btn .btn-icon { font-size:20px; }
+.home-current-level { color:rgba(255,255,255,0.5); font-size:11px; letter-spacing:1px; margin-top:4px; }
+
+/* LEVEL SELECT */
+#level-select {
+  position:absolute; inset:0; z-index:20;
+  background:rgba(10,40,16,0.96); border-radius:18px;
+  display:flex; flex-direction:column;
+  opacity:0; pointer-events:none; transition:opacity 0.3s;
+  padding:24px 20px; overflow:hidden;
+}
+#level-select.show { opacity:1; pointer-events:all; }
+.ls-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; }
+.ls-title { color:#fff; font-size:20px; font-weight:900; letter-spacing:2px; }
+.ls-close {
+  background:rgba(255,255,255,0.12); border:none; border-radius:50%;
+  width:36px; height:36px; color:#fff; font-size:18px;
+  cursor:pointer; display:flex; align-items:center; justify-content:center;
+}
+.ls-grid {
+  display:flex; flex-direction:column; gap:20px;
+  overflow-y:auto; flex:1; padding-bottom:8px;
+}
+.ls-grid::-webkit-scrollbar { width:4px; }
+.ls-grid::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.2); border-radius:2px; }
+.ls-world-header {
+  display:flex; align-items:baseline; justify-content:space-between;
+  margin-bottom:10px; padding-bottom:6px; border-bottom:1px solid rgba(255,255,255,0.12);
+}
+.ls-world-name { color:#fff; font-size:12px; font-weight:900; letter-spacing:1.5px; }
+.ls-world-progress { color:rgba(255,255,255,0.45); font-size:11px; font-weight:700; letter-spacing:1px; }
+.ls-world-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+.ls-item {
+  background:rgba(255,255,255,0.07); border:1.5px solid rgba(255,255,255,0.10);
+  border-radius:14px; padding:12px 10px; cursor:pointer;
+  transition:transform 0.1s; display:flex; flex-direction:column; gap:3px;
+}
+.ls-item:active { transform:scale(0.96); }
+.ls-item.done { background:rgba(40,180,80,0.18); border-color:rgba(40,180,80,0.4); }
+.ls-item.current { background:rgba(255,255,255,0.15); border-color:rgba(255,255,255,0.5); }
+.ls-item.locked { opacity:0.35; cursor:default; }
+.ls-num { color:rgba(255,255,255,0.4); font-size:10px; font-weight:700; letter-spacing:1px; }
+.ls-name { color:#fff; font-size:12px; font-weight:900; line-height:1.2; }
+.ls-badge { font-size:13px; margin-top:2px; color:rgba(255,255,255,0.85); }
+.ls-item.locked .ls-badge { color:rgba(255,255,255,0.4); }
+.ls-item.done .ls-badge { color:#69f0ae; }
+
+/* HUD */
+#hud {
+  position:absolute; top:0; left:0; right:0;
+  display:flex; justify-content:space-between; align-items:center;
+  padding:10px 14px; pointer-events:none; z-index:5;
+  opacity:0; transition:opacity 0.5s;
+}
+#hud.show { opacity:1; }
+#hud .home-hud-btn {
+  pointer-events:all;
+  background:rgba(255,255,255,0.22); border:1px solid rgba(255,255,255,0.3);
+  border-radius:10px; padding:5px 12px;
+  color:#fff; font-size:12px; font-weight:900; cursor:pointer;
+}
+.hud-pill {
+  background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.18);
+  border-radius:20px; padding:4px 13px; color:#fff; font-size:13px; font-weight:900;
+}
+
+/* LEVEL BANNER */
+#level-banner {
+  position:absolute; inset:0;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  z-index:4; pointer-events:none; opacity:0; transition:opacity 0.35s;
+}
+#level-banner.show { opacity:1; }
+#level-banner .lv-num { font-size:90px; font-weight:900; color:#fff; text-shadow:0 4px 24px rgba(0,0,0,0.3); line-height:1; }
+#level-banner .lv-name { font-size:16px; color:rgba(255,255,255,0.85); letter-spacing:3px; margin-top:4px; }
+#level-banner .lv-world { font-size:12px; color:rgba(255,255,255,0.55); margin-top:8px; font-weight:700; letter-spacing:2px; text-align:center; }
+
+/* RESULT */
+#result-overlay {
+  position:absolute; inset:0; z-index:8;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:12px; opacity:0; pointer-events:none; transition:opacity 0.4s; padding:32px;
+}
+#result-overlay.show { opacity:1; pointer-events:all; }
+.result-icon { font-size:64px; line-height:1; width:80px; height:80px; display:flex; align-items:center; justify-content:center; margin:0 auto; }
+.result-title { font-size:32px; font-weight:900; color:#fff; letter-spacing:2px; text-shadow:0 2px 12px rgba(0,0,0,0.3); }
+.result-sub { color:rgba(255,255,255,0.7); font-size:13px; letter-spacing:1px; }
+.result-btn {
+  background:#fff; color:#1a6630; border:none; border-radius:14px;
+  padding:14px 40px; font-size:16px; font-weight:900; cursor:pointer;
+  box-shadow:0 4px 16px rgba(0,0,0,0.2); margin-top:6px; transition:transform 0.1s;
+}
+.result-btn:active { transform:scale(0.96); }
+.result-btn.outline {
+  background:rgba(255,255,255,0.15); color:#fff;
+  border:1.5px solid rgba(255,255,255,0.4); box-shadow:none;
+}
+#goal-flash {
+  position:absolute; inset:0; border-radius:18px;
+  pointer-events:none; z-index:6; opacity:0; transition:opacity 0.2s;
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="bg-canvas"></canvas>
+  <canvas id="game-canvas"></canvas>
+  <div id="goal-flash"></div>
+
+  <div id="hud">
+    <button class="home-hud-btn" id="hud-home-btn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg> HOME</button>
+    <div class="hud-pill" id="h-level">LV 1</div>
+    <div class="hud-pill" id="h-score"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" style="vertical-align:-2px;margin-right:3px"><circle cx="12" cy="12" r="9"/></svg><span id="h-score-val">0</span></div>
+  </div>
+
+  <div id="level-banner">
+    <div class="lv-num" id="lv-num">1</div>
+    <div class="lv-name" id="lv-name">KICK OFF</div>
+    <div class="lv-world" id="lv-world"></div>
+  </div>
+
+  <div id="result-overlay">
+    <div class="result-icon" id="res-icon"></div>
+    <div class="result-title" id="res-title">GOAL!</div>
+    <div class="result-sub" id="res-sub">Level complete</div>
+    <button class="result-btn" id="res-next-btn">NEXT LEVEL</button>
+    <button class="result-btn outline" id="res-home-btn">HOME</button>
+  </div>
+
+  <div id="homescreen">
+    <div class="home-badge">MINI FOOTBALL</div>
+    <div class="home-title">Mini<br><span>Football</span></div>
+    <button class="home-btn" id="play-btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg> PLAY</button>
+    <button class="home-btn outline" id="levels-btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg> LEVELS</button>
+    <div class="home-current-level" id="home-current-lv">Level 1 — Kick Off</div>
+  </div>
+
+  <div id="level-select">
+    <div class="ls-header">
+      <div>
+        <div class="ls-title">LEVELS</div>
+        <div class="ls-world-progress" id="ls-overall-progress" style="margin-top:2px;"></div>
+      </div>
+      <button class="ls-close" id="ls-close-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg></button>
+    </div>
+    <div class="ls-grid" id="ls-grid"></div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════
+// LEVELS — 100 levels, 8 worlds, fully deterministic (formula-driven,
+// zero randomness) difficulty curve. Hard caps respected everywhere:
+// max 2 defenders, max 2 portal pairs. Each world introduces exactly
+// one new mechanic and eases an existing one while it's learned, so
+// difficulty ramps smoothly instead of spiking. Obstacle PLACEMENT
+// (handled in initLevel) is separately seeded per-level so a level's
+// layout is identical every time it's played — see mulberry32 below.
+// ═══════════════════════════════════════
+function clamp(v,a,b){ return Math.min(b,Math.max(a,v)); }
+function lerp(a,b,t){ return a + (b-a)*t; }
+function step(a,b,steps,li,liMax){ return clamp(a + Math.floor(li/Math.ceil((liMax+1)/steps)), a, b); }
+
+const WORLDS = [
+  { name:"Foundations",    short:"Foundations",  count:12,
+    names:["Kick Off","First Touch","Steady Aim","Warm Up","Two's Company","Line Up","Side Step","Clean Strike","Build Up","Precision Drill","Final Warm-Up","Foundations Cleared"] },
+  { name:"Danger Zone",    short:"Danger Zone",  count:12,
+    names:["Spike Alert","Red Flags","Hot Ground","Minefield","Careful Steps","Danger Close","Sharp Edges","Spike Run","No Mistakes","Razor Margin","Danger Mastered","Zone Cleared"] },
+  { name:"Spin Cycle",     short:"Spin Cycle",   count:12,
+    names:["First Spin","Spin Zone","Timing Test","Double Spin","Spin Trap","Rotor Run","Spin Maze","Triple Spin","Spin Gauntlet","Whirlwind","Spin Master","Cycle Complete"] },
+  { name:"Bounce Arena",   short:"Bounce Arena", count:12,
+    names:["First Bounce","Bounce Pad","Double Bounce","Pinball","Bounce Maze","Ricochet","Triple Bounce","Bounce Trap","Chain Reaction","Bounce Gauntlet","Arena Master","Arena Cleared"] },
+  { name:"Portal Network", short:"Portal Net.",  count:12,
+    names:["First Portal","Portal Jump","Twin Portals","Portal Maze","Network Run","Portal Chain","Wormhole","Portal Trap","Network Maze","Double Network","Network Master","Network Cleared"] },
+  { name:"Wind Walkers",   short:"Wind Walkers", count:12,
+    names:["First Breeze","Wind Drift","Crosswind","Headwind","Wind Maze","Mirror Gust","Storm Front","Gale Force","Wind Trap","Mirror Storm","Hurricane","Walkers Cleared"] },
+  { name:"Tight Margins",  short:"Tight Margins",count:14,
+    names:["Narrow Goal","Tight Squeeze","Slim Chance","Precision Cup","Margin Call","Thin Line","Needle's Eye","Slim Window","Razor Margin II","Tightrope","Final Inch","Margin Master","Last Gap","Margins Cleared"] },
+  { name:"Master Trials",  short:"Master Trials",count:14,
+    names:["Trial One","Trial Two","Combined Forces","Trial Three","Gauntlet","Trial Four","All-In","Trial Five","Chaos Mode","Trial Six","Storm Trial","Penultimate","Champion's Run","LEGEND"] },
+];
+
+function buildLevels(){
+  const levels = [];
+  let worldIdx = 0;
+  for (const w of WORLDS) {
+    for (let li=0; li<w.count; li++) {
+      const liMax = w.count-1;
+      const t = liMax===0 ? 0 : li/liMax;
+      let cfg;
+      switch(worldIdx){
+        case 0: // Foundations — pure aiming, then 1 defender, then 2
+          cfg = {
+            gw: lerp(0.54,0.42,t),
+            def: Math.min(2, Math.floor(li/2)),
+            spin:0, bounce:0, portalPairs:0, killers:0, wind:0, mirror:false
+          };
+          break;
+        case 1: // Danger Zone — introduce killers (spikes)
+          cfg = {
+            gw: lerp(0.42,0.34,t),
+            def: 2,
+            spin:0, bounce:0, portalPairs:0,
+            killers: step(1,4,4,li,liMax),
+            wind:0, mirror:false
+          };
+          break;
+        case 2: // Spin Cycle — introduce spinners, ease killers slightly
+          cfg = {
+            gw: lerp(0.34,0.30,t),
+            def: 2,
+            spin: step(1,3,3,li,liMax),
+            bounce:0, portalPairs:0,
+            killers: step(2,3,2,li,liMax),
+            wind:0, mirror:false
+          };
+          break;
+        case 3: // Bounce Arena — introduce bouncers, ease spin/killers
+          cfg = {
+            gw: lerp(0.30,0.27,t),
+            def: 2,
+            spin: step(2,3,2,li,liMax),
+            bounce: step(1,3,3,li,liMax),
+            portalPairs:0,
+            killers: step(2,3,2,li,liMax),
+            wind:0, mirror:false
+          };
+          break;
+        case 4: // Portal Network — introduce portals, ease spin/bounce
+          cfg = {
+            gw: lerp(0.27,0.25,t),
+            def: 2,
+            spin: step(1,2,2,li,liMax),
+            bounce: step(1,2,2,li,liMax),
+            portalPairs: li < Math.ceil(liMax*0.7) ? 1 : 2,
+            killers: step(2,3,2,li,liMax),
+            wind:0, mirror:false
+          };
+          break;
+        case 5: // Wind Walkers — introduce wind + occasional mirror
+          cfg = {
+            gw: lerp(0.25,0.23,t),
+            def: 2, spin:2, bounce:2,
+            portalPairs: li < Math.ceil(liMax*0.65) ? 1 : 2,
+            killers: 3,
+            wind: lerp(0.30,0.90,t),
+            mirror: (li===5 || li===liMax)
+          };
+          break;
+        case 6: // Tight Margins — small goals, hazards ramp, periodic mirror
+          cfg = {
+            gw: lerp(0.23,0.18,t),
+            def: 2,
+            spin: step(2,3,2,li,liMax),
+            bounce: step(2,3,2,li,liMax),
+            portalPairs: 2,
+            killers: step(3,4,2,li,liMax),
+            wind: lerp(0.60,1.0,t),
+            mirror: (li%3===2)
+          };
+          break;
+        case 7: // Master Trials — everything combined, fair finale
+          cfg = {
+            gw: lerp(0.20,0.18,t),
+            def: 2, spin:3, bounce:3, portalPairs:2,
+            killers: step(4,5,2,li,liMax),
+            wind: lerp(0.80,1.0,t),
+            mirror: (li%4===3) || (li===liMax)
+          };
+          break;
+      }
+      levels.push({
+        name: w.names[li],
+        world: worldIdx,
+        worldName: w.name,
+        ...cfg
+      });
+    }
+    worldIdx++;
+  }
+  return levels;
+}
+
+const LEVELS = buildLevels();
+
+// ── Seeded RNG (mulberry32) — used ONLY for in-level obstacle PLACEMENT,
+// seeded by level index, so a given level's layout is identical every
+// time it's played. This is what makes levels learnable: the difficulty
+// curve above is 100% formula-driven, and the visual layout is 100%
+// reproducible per level. Nothing in gameplay uses Math.random().
+function mulberry32(seed){
+  let a = seed >>> 0;
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+let levelRng = Math.random; // reassigned per-level in initLevel()
+
+// ═══════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════
+let state = 'home';
+let currentLevel = 0, highestUnlocked = 0, totalGoals = 0;
+let totalAttempts = 0;        // shots taken across the whole game (lifetime stat)
+let levelAttempts = 0;        // shots taken on the current level since it was (re)entered
+let completedLevels = [];     // boolean per level index — true once cleared at least once
+let bestAttempts = {};        // levelIndex -> fewest shots ever used to clear that level
+let ball, defenders, spinners, bouncers, portals, killers;
+let goalX, goalW, goalY = 14, goalH = 32;
+let shotTaken = false, windForce = 0, isMirror = false;
+let levelBannerTimer = 0;
+let dragStart = null, dragCurrent = null;
+const MAX_DRAG = 110, MAX_SPEED = 20;
+
+// ═══════════════════════════════════════
+// PROGRESS PERSISTENCE (survives refresh, browser close/reopen)
+// ═══════════════════════════════════════
+const SAVE_KEY = 'miniFootball.progress.v2';
+const SAVE_KEY_LEGACY = 'miniFootball.progress.v1';
+function saveProgress(){
+  try{
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      highestUnlocked, totalGoals, currentLevel,
+      totalAttempts, completedLevels, bestAttempts
+    }));
+  }catch(e){ /* storage unavailable — fail silently */ }
+}
+function loadProgress(){
+  completedLevels = new Array(LEVELS.length).fill(false);
+  try{
+    let raw = localStorage.getItem(SAVE_KEY);
+    let data = null;
+    if(raw){
+      data = JSON.parse(raw);
+    } else {
+      // Migrate from the older v1 save format (no completedLevels/attempts/bestStats)
+      const legacy = localStorage.getItem(SAVE_KEY_LEGACY);
+      if(legacy) data = JSON.parse(legacy);
+    }
+    if(!data) return;
+    if(typeof data.highestUnlocked==='number') highestUnlocked=Math.min(Math.max(0,data.highestUnlocked), LEVELS.length-1);
+    if(typeof data.totalGoals==='number') totalGoals=data.totalGoals;
+    if(typeof data.currentLevel==='number') currentLevel=Math.min(Math.max(0,data.currentLevel), LEVELS.length-1);
+    if(typeof data.totalAttempts==='number') totalAttempts=data.totalAttempts;
+    if(data.bestAttempts && typeof data.bestAttempts==='object') bestAttempts={...data.bestAttempts};
+    if(Array.isArray(data.completedLevels)){
+      for(let i=0;i<Math.min(data.completedLevels.length, completedLevels.length);i++){
+        completedLevels[i] = !!data.completedLevels[i];
+      }
+    }
+    // Backfill completed flags for a legacy save that only had highestUnlocked
+    for(let i=0;i<highestUnlocked;i++) completedLevels[i]=true;
+    saveProgress(); // persist in the new v2 format immediately after migrating
+  }catch(e){ /* corrupted or unavailable — start fresh */ }
+}
+
+
+// ═══════════════════════════════════════
+// CANVAS
+// ═══════════════════════════════════════
+const bgCanvas = document.getElementById('bg-canvas');
+const bgCtx = bgCanvas.getContext('2d');
+const gc = document.getElementById('game-canvas');
+const ctx = gc.getContext('2d');
+const app = document.getElementById('app');
+
+// Game logic and drawing both operate in simple logical/CSS pixel space
+// (_logicalW/_logicalH below). The canvas backing store is rendered at
+// devicePixelRatio for crisp lines on phone screens, via a context
+// transform — physics/placement math never has to know about it. DPR is
+// capped at 2 so very high-density displays don't pay for resolution
+// the eye can't resolve, keeping frame times low on lower-end phones.
+let _logicalW = 0, _logicalH = 0;
+function resize() {
+  const w = app.clientWidth, h = app.clientHeight;
+  const dpr = Math.min(window.devicePixelRatio||1, 2);
+  _logicalW = w; _logicalH = h;
+  bgCanvas.width = Math.round(w*dpr); bgCanvas.height = Math.round(h*dpr);
+  gc.width = Math.round(w*dpr); gc.height = Math.round(h*dpr);
+  bgCtx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+resize();
+window.addEventListener('resize', () => { resize(); if(state==='playing') initLevel(); });
+const W = () => _logicalW;
+const H = () => _logicalH;
+
+// ═══════════════════════════════════════
+// FIELD
+// ═══════════════════════════════════════
+function drawFieldOn(c, w, h) {
+  // Alternating bright green stripes
+  const stripes = 12;
+  const sh = h / stripes;
+  const cols = ['#4caf66','#43a05e'];
+  for (let i = 0; i < stripes; i++) {
+    c.fillStyle = cols[i % 2];
+    c.fillRect(0, i * sh, w, sh + 1);
+  }
+  // Grid lines — lighter so they read cleanly
+  c.strokeStyle = 'rgba(0,80,20,0.13)';
+  c.lineWidth = 1;
+  const gs = 38;
+  for (let x = 0; x <= w; x += gs) { c.beginPath(); c.moveTo(x,0); c.lineTo(x,h); c.stroke(); }
+  for (let y = 0; y <= h; y += gs) { c.beginPath(); c.moveTo(0,y); c.lineTo(w,y); c.stroke(); }
+  // Field markings
+  c.strokeStyle = 'rgba(255,255,255,0.20)';
+  c.lineWidth = 1.5;
+  c.beginPath(); c.arc(w/2, h*0.74, w*0.17, 0, Math.PI*2); c.stroke();
+  c.beginPath(); c.moveTo(0,h*0.74); c.lineTo(w,h*0.74); c.stroke();
+  const pb = w*0.55;
+  c.strokeRect((w-pb)/2, goalY+goalH, pb, h*0.12);
+  const ga = w*0.3;
+  c.strokeRect((w-ga)/2, goalY+goalH, ga, h*0.05);
+  const cr = 18;
+  [[0,0,0,Math.PI/2],[w,0,Math.PI/2,Math.PI],[0,h,Math.PI*1.5,Math.PI*2],[w,h,Math.PI,Math.PI*1.5]].forEach(([cx,cy,s,e])=>{
+    c.beginPath(); c.arc(cx,cy,cr,s,e); c.stroke();
+  });
+}
+
+// ═══════════════════════════════════════
+// DRAW HELPERS
+// ═══════════════════════════════════════
+function drawGoalOn(c, w, lvIdx) {
+  const lv = LEVELS[Math.min(lvIdx, LEVELS.length-1)];
+  const gW = w * lv.gw;
+  const gX = (w - gW) / 2;
+  const postW = 7, postDepth = 14; // 3D side posts shown as trapezoid
+  const netD = goalH;
+
+  c.save();
+  // Net background (shaded)
+  c.fillStyle = 'rgba(0,0,0,0.12)';
+  c.fillRect(gX, goalY, gW, netD);
+
+  // Net lines
+  c.strokeStyle = 'rgba(255,255,255,0.4)';
+  c.lineWidth = 1;
+  const cols2 = 8;
+  for(let i=1;i<cols2;i++){
+    c.beginPath(); c.moveTo(gX+gW/cols2*i,goalY); c.lineTo(gX+gW/cols2*i,goalY+netD); c.stroke();
+  }
+  c.beginPath(); c.moveTo(gX,goalY+netD*0.35); c.lineTo(gX+gW,goalY+netD*0.35); c.stroke();
+  c.beginPath(); c.moveTo(gX,goalY+netD*0.65); c.lineTo(gX+gW,goalY+netD*0.65); c.stroke();
+
+  // Posts — white with shadow for 3D feel
+  c.shadowColor='rgba(0,0,0,0.35)'; c.shadowBlur=8;
+  // Left post
+  c.fillStyle='#ffffff'; c.fillRect(gX-postW/2, goalY, postW, netD+postW/2);
+  // Right post
+  c.fillRect(gX+gW-postW/2, goalY, postW, netD+postW/2);
+  // Crossbar
+  c.fillRect(gX-postW/2, goalY-postW/2, gW+postW, postW);
+  // Ground line
+  c.fillStyle='rgba(255,255,255,0.5)';
+  c.fillRect(gX-postW/2, goalY+netD, gW+postW, 3);
+
+  // Post top caps (3D illusion)
+  c.shadowBlur=0;
+  c.fillStyle='#dddddd';
+  c.fillRect(gX-postW/2, goalY-postW/2, postW, 4);
+  c.fillRect(gX+gW-postW/2, goalY-postW/2, postW, 4);
+
+  c.restore();
+}
+
+function drawDefenderOn(c, d, i) {
+  c.save();
+  c.fillStyle='rgba(0,0,0,0.15)';
+  c.beginPath(); c.ellipse(d.x, d.y+d.r+2, d.r*0.85, 5, 0, 0, Math.PI*2); c.fill();
+
+  // Solid jersey body
+  c.shadowColor='rgba(0,0,0,0.3)'; c.shadowBlur=6;
+  c.fillStyle='#b71c1c';
+  c.beginPath(); c.arc(d.x, d.y, d.r, 0, Math.PI*2); c.fill();
+  c.fillStyle='#ef5350';
+  c.beginPath(); c.arc(d.x, d.y, d.r, -Math.PI*0.6, Math.PI*0.6); c.lineTo(d.x,d.y); c.closePath(); c.fill();
+  c.strokeStyle='rgba(255,255,255,0.3)'; c.lineWidth=1.5; c.shadowBlur=0;
+  c.beginPath(); c.arc(d.x,d.y,d.r,0,Math.PI*2); c.stroke();
+  c.fillStyle='#fff'; c.font=`bold ${Math.round(d.r*0.85)}px Arial Black`;
+  c.textAlign='center'; c.textBaseline='middle';
+  c.fillText(i+1, d.x, d.y+1);
+  c.restore();
+}
+
+function drawSpinnerOn(c, s) {
+  c.save();
+  c.translate(s.x, s.y);
+  c.rotate(s.angle);
+
+  // Thick solid body drawn as filled rounded rectangle path
+  const hw = s.len, hh = 10; // half-width, half-height of the bar
+  c.shadowColor='rgba(0,0,0,0.3)'; c.shadowBlur=8;
+  c.fillStyle='#e65100';
+  // Rounded rect manually
+  const r2 = hh;
+  c.beginPath();
+  c.moveTo(-hw+r2, -hh);
+  c.lineTo(hw-r2, -hh);
+  c.arc(hw-r2, 0, hh, -Math.PI/2, Math.PI/2);
+  c.lineTo(-hw+r2, hh);
+  c.arc(-hw+r2, 0, hh, Math.PI/2, Math.PI*1.5);
+  c.closePath();
+  c.fill();
+
+  // Highlight stripe
+  c.shadowBlur=0;
+  c.fillStyle='rgba(255,200,80,0.45)';
+  c.beginPath();
+  c.moveTo(-hw*0.7, -hh*0.3);
+  c.lineTo(hw*0.7, -hh*0.3);
+  c.lineTo(hw*0.7, hh*0.3);
+  c.lineTo(-hw*0.7, hh*0.3);
+  c.closePath(); c.fill();
+
+  // Outline
+  c.strokeStyle='rgba(255,255,255,0.25)'; c.lineWidth=1.5;
+  c.beginPath();
+  c.moveTo(-hw+r2, -hh); c.lineTo(hw-r2, -hh);
+  c.arc(hw-r2, 0, hh, -Math.PI/2, Math.PI/2);
+  c.lineTo(-hw+r2, hh);
+  c.arc(-hw+r2, 0, hh, Math.PI/2, Math.PI*1.5);
+  c.closePath(); c.stroke();
+
+  // Center bolt
+  c.fillStyle='#fff'; c.beginPath(); c.arc(0,0,5,0,Math.PI*2); c.fill();
+  c.strokeStyle='#bf360c'; c.lineWidth=1.5; c.stroke();
+  c.restore();
+}
+
+function drawBouncerOn(c, b) {
+  const t = Date.now()/350;
+  c.save();
+  c.shadowColor='rgba(0,120,220,0.6)'; c.shadowBlur=16+Math.sin(t)*5;
+  c.fillStyle='#1565c0';
+  c.beginPath();
+  for(let i=0;i<6;i++){
+    const a=i/6*Math.PI*2-Math.PI/6;
+    i===0?c.moveTo(b.x+b.r*Math.cos(a),b.y+b.r*Math.sin(a)):c.lineTo(b.x+b.r*Math.cos(a),b.y+b.r*Math.sin(a));
+  }
+  c.closePath(); c.fill();
+  // Bright inner hex
+  c.fillStyle='#42a5f5';
+  const ir=b.r*0.55;
+  c.beginPath();
+  for(let i=0;i<6;i++){
+    const a=i/6*Math.PI*2-Math.PI/6;
+    i===0?c.moveTo(b.x+ir*Math.cos(a),b.y+ir*Math.sin(a)):c.lineTo(b.x+ir*Math.cos(a),b.y+ir*Math.sin(a));
+  }
+  c.closePath(); c.fill();
+  c.shadowBlur=0;
+  c.strokeStyle='rgba(255,255,255,0.45)'; c.lineWidth=2;
+  c.beginPath();
+  for(let i=0;i<6;i++){
+    const a=i/6*Math.PI*2-Math.PI/6;
+    i===0?c.moveTo(b.x+b.r*Math.cos(a),b.y+b.r*Math.sin(a)):c.lineTo(b.x+b.r*Math.cos(a),b.y+b.r*Math.sin(a));
+  }
+  c.closePath(); c.stroke();
+  // Drawn lightning bolt (no emoji/glyph dependency)
+  c.shadowBlur=0;
+  c.fillStyle='#fff';
+  const bs=b.r*0.46;
+  c.beginPath();
+  c.moveTo(b.x+bs*0.15, b.y-bs*0.9);
+  c.lineTo(b.x-bs*0.55, b.y+bs*0.15);
+  c.lineTo(b.x-bs*0.05, b.y+bs*0.15);
+  c.lineTo(b.x-bs*0.15, b.y+bs*0.9);
+  c.lineTo(b.x+bs*0.55, b.y-bs*0.15);
+  c.lineTo(b.x+bs*0.05, b.y-bs*0.15);
+  c.closePath();
+  c.fill();
+  c.restore();
+}
+
+function drawPortalOn(c, p) {
+  const t=Date.now()/500;
+  c.save();
+  c.shadowColor=p.c; c.shadowBlur=20+Math.sin(t)*6;
+  const g=c.createRadialGradient(p.x,p.y,2,p.x,p.y,p.r);
+  g.addColorStop(0,'rgba(255,255,255,0.9)');
+  g.addColorStop(0.4,p.c);
+  g.addColorStop(1,'rgba(0,0,0,0.1)');
+  c.fillStyle=g;
+  c.beginPath(); c.arc(p.x,p.y,p.r,0,Math.PI*2); c.fill();
+  c.strokeStyle='rgba(255,255,255,0.5)'; c.lineWidth=2; c.stroke();
+  c.restore();
+}
+
+// KILLER — spike obstacle (instant death)
+function drawKillerOn(c, k) {
+  const t = Date.now()/300;
+  const pulse = Math.sin(t)*0.12+0.88;
+  c.save();
+  c.translate(k.x, k.y);
+  c.rotate(k.angle + t*0.3);
+
+  c.shadowColor='rgba(220,0,0,0.7)'; c.shadowBlur=14+Math.sin(t*1.3)*4;
+
+  // Spike body — 8-pointed star
+  const spikes=8, or=k.r, ir=k.r*0.48;
+  c.beginPath();
+  for(let i=0;i<spikes*2;i++){
+    const a = (i/spikes)*Math.PI - Math.PI/2;
+    const rr = i%2===0 ? or*pulse : ir;
+    i===0?c.moveTo(Math.cos(a)*rr, Math.sin(a)*rr):c.lineTo(Math.cos(a)*rr, Math.sin(a)*rr);
+  }
+  c.closePath();
+  c.fillStyle='#c62828'; c.fill();
+
+  // Inner glow disc
+  c.shadowBlur=0;
+  c.fillStyle='#ff1744';
+  c.beginPath(); c.arc(0,0,ir*0.7,0,Math.PI*2); c.fill();
+
+  // White highlight
+  c.fillStyle='rgba(255,255,255,0.35)';
+  c.beginPath(); c.arc(-ir*0.25,-ir*0.25,ir*0.3,0,Math.PI*2); c.fill();
+
+  c.restore();
+}
+
+function drawBallOn(c, x, y, r, shotAvail, isMoving, squash, stretchAngle, stretchAmt) {
+  squash = squash===undefined ? 1 : squash;
+  stretchAmt = stretchAmt || 0;
+  stretchAngle = stretchAngle || 0;
+  c.save();
+  c.fillStyle='rgba(0,0,0,0.15)';
+  c.beginPath(); c.ellipse(x, y+r+2, r*0.85, 5, 0, 0, Math.PI*2); c.fill();
+
+  c.translate(x, y);
+  c.rotate(stretchAngle);
+  c.scale(squash*(1+stretchAmt), squash/(1+stretchAmt*0.65));
+
+  const g=c.createRadialGradient(-r*0.3,-r*0.3,1,0,0,r);
+  g.addColorStop(0,'#fff'); g.addColorStop(0.55,'#e8e8e8'); g.addColorStop(1,'#aaa');
+  c.shadowColor='rgba(0,0,0,0.3)'; c.shadowBlur=10;
+  c.fillStyle=g;
+  c.beginPath(); c.arc(0,0,r,0,Math.PI*2); c.fill();
+
+  c.shadowBlur=0;
+  c.fillStyle='rgba(20,20,20,0.8)';
+  c.beginPath(); c.arc(0,0,r*0.33,0,Math.PI*2); c.fill();
+  [0,1.26,2.51,3.77,5.03].forEach(a=>{
+    c.beginPath();
+    c.arc(r*0.62*Math.cos(a),r*0.62*Math.sin(a),r*0.19,0,Math.PI*2);
+    c.fill();
+  });
+
+  if(shotAvail && !isMoving){
+    const pulse=Math.sin(Date.now()/260)*3;
+    c.strokeStyle='rgba(255,255,255,0.7)';
+    c.lineWidth=2; c.setLineDash([5,5]);
+    c.beginPath(); c.arc(0,0,r+9+pulse,0,Math.PI*2); c.stroke();
+    c.setLineDash([]);
+  }
+  c.restore();
+}
+
+function drawBallTrail(c, ball){
+  const n = ball.trail.length;
+  if(n<2) return;
+  c.save();
+  for(let i=0;i<n;i++){
+    const p = ball.trail[i];
+    const a = (i+1)/n;
+    c.globalAlpha = a*0.16;
+    c.fillStyle = '#fff';
+    c.beginPath(); c.arc(p.x, p.y, ball.r*0.78*a, 0, Math.PI*2); c.fill();
+  }
+  c.restore();
+}
+
+
+// ═══════════════════════════════════════
+// BG CANVAS (homescreen preview)
+// ═══════════════════════════════════════
+let bgBall, bgDefs, bgSpins, bgBounces, bgPortals, bgKillers;
+
+function setupBgObjects() {
+  const lv = LEVELS[Math.min(highestUnlocked, LEVELS.length-1)];
+  const w = W(), h = H();
+  bgBall = { x:w/2, y:h*0.76, r:15 };
+
+  let occ = [{x:bgBall.x,y:bgBall.y,r:70}];
+  const farEnough=(x,y,minDist)=>occ.every(o=>Math.hypot(x-o.x,y-o.y)>=minDist+o.r);
+  const claim=(x,y,r)=>occ.push({x,y,r});
+  const GAP=14;
+  const bgGoalY=14, bgGoalH=32;
+  const bgGoalW=w*lv.gw, bgGoalX=(w-bgGoalW)/2;
+
+  // Defenders — max 2, non-crossing lanes (mirrors initLevel logic)
+  bgDefs=[];
+  const numDef=Math.min(2,lv.def);
+  if(numDef===1){
+    const y=h*0.40, range=w*0.30, x=w*0.5;
+    bgDefs.push({x,y,bx:x,by:y,range,spd:1.6+Math.random()*0.6,axis:'x',dir:1,r:18});
+    claim(x,y,18+GAP+range);
+  } else if(numDef===2){
+    const laneXs=[w*0.32,w*0.68], speeds=[1.4,2.3];
+    for(let i=0;i<2;i++){
+      const x=laneXs[i], yMin=bgGoalY+bgGoalH+40, yMax=h*0.62;
+      const y=(yMin+yMax)/2, range=(yMax-yMin)/2-10;
+      bgDefs.push({x,y,bx:x,by:y,range,spd:speeds[i]+Math.random()*0.3,axis:'y',dir:i===0?1:-1,r:18});
+      claim(x,y,18+GAP+range);
+    }
+  }
+
+  // Spinners — avoid goal lane, spaced apart
+  bgSpins=[];
+  const goalLaneBottom=bgGoalY+bgGoalH+60;
+  for(let i=0;i<lv.spin;i++){
+    let placed=false,attempts=0;
+    while(!placed&&attempts<60){
+      const len=w*0.135;
+      const x=w*(0.22+Math.random()*0.56), y=h*(0.30+Math.random()*0.34);
+      const inGoalLane=(y<goalLaneBottom)&&(x>bgGoalX-20)&&(x<bgGoalX+bgGoalW+20);
+      if(!inGoalLane&&farEnough(x,y,len+18+GAP)){
+        bgSpins.push({x,y,len,spd:(0.02+Math.random()*0.012)*(Math.random()>0.5?1:-1),angle:Math.random()*Math.PI*2});
+        claim(x,y,len+18); placed=true;
+      }
+      attempts++;
+    }
+    if(!placed){
+      const len=w*0.135, x=w*(0.25+(i%2)*0.5), y=h*0.58;
+      bgSpins.push({x,y,len,spd:0.02*(i%2===0?1:-1),angle:Math.random()*Math.PI*2});
+      claim(x,y,len+18);
+    }
+  }
+
+  // Bouncers
+  bgBounces=[];
+  for(let i=0;i<lv.bounce;i++){
+    let placed=false,attempts=0;
+    while(!placed&&attempts<60){
+      const x=w*(0.12+Math.random()*0.76), y=h*(0.34+Math.random()*0.32);
+      if(farEnough(x,y,15+GAP)){ bgBounces.push({x,y,r:14}); claim(x,y,15); placed=true; }
+      attempts++;
+    }
+    if(!placed){ const x=w*(0.2+(i*0.3)%0.6), y=h*0.5; bgBounces.push({x,y,r:14}); claim(x,y,15); }
+  }
+
+  // Portals — max 2 pairs
+  bgPortals=[];
+  const bgCs=['#9b30ff','#ff6600'];
+  const numPairs=Math.min(2,lv.portalPairs||0);
+  for(let i=0;i<numPairs;i++){
+    let ax,ay,bx,by,attempts=0,ok=false;
+    while(!ok&&attempts<60){
+      ax=w*(0.10+Math.random()*0.26); ay=h*(0.34+Math.random()*0.24);
+      bx=w*(0.62+Math.random()*0.26); by=h*(0.34+Math.random()*0.24);
+      ok=farEnough(ax,ay,16+GAP)&&farEnough(bx,by,16+GAP)&&Math.hypot(ax-bx,ay-by)>80;
+      attempts++;
+    }
+    bgPortals.push({a:{x:ax,y:ay,r:15,c:bgCs[i%2]},b:{x:bx,y:by,r:15,c:bgCs[i%2]}});
+    claim(ax,ay,16); claim(bx,by,16);
+  }
+
+  bgKillers=[];
+  for(let i=0;i<lv.killers;i++){
+    let kx,ky,ok=false,attempts=0;
+    while(!ok&&attempts<60){
+      kx=w*(0.10+Math.random()*0.80); ky=h*(0.20+Math.random()*0.55);
+      ok=(ky>bgGoalY+bgGoalH+40)&&farEnough(kx,ky,17+GAP);
+      attempts++;
+    }
+    if(ok){ bgKillers.push({x:kx,y:ky,r:16,angle:0}); claim(kx,ky,17); }
+  }
+}
+
+function updateBgObjects() {
+  if(!bgDefs) return;
+  bgDefs.forEach(d=>{
+    if(d.axis==='x'){d.x+=d.spd*d.dir;if(Math.abs(d.x-d.bx)>d.range)d.dir*=-1;}
+    else{d.y+=d.spd*d.dir;if(Math.abs(d.y-d.by)>d.range)d.dir*=-1;}
+  });
+  bgSpins.forEach(s=>s.angle+=s.spd);
+}
+
+function drawBgFrame() {
+  const w=W(), h=H();
+  bgCtx.clearRect(0,0,w,h);
+  drawFieldOn(bgCtx,w,h);
+  drawGoalOn(bgCtx,w,Math.min(highestUnlocked,LEVELS.length-1));
+  bgSpins.forEach(s=>drawSpinnerOn(bgCtx,s));
+  bgBounces.forEach(b=>drawBouncerOn(bgCtx,b));
+  bgPortals.forEach(p=>{drawPortalOn(bgCtx,p.a);drawPortalOn(bgCtx,p.b);});
+  bgKillers.forEach(k=>drawKillerOn(bgCtx,k));
+  bgDefs.forEach((d,i)=>drawDefenderOn(bgCtx,d,i));
+  drawBallOn(bgCtx,bgBall.x,bgBall.y,bgBall.r,false,false);
+}
+
+// ═══════════════════════════════════════
+// GAME INIT
+// ═══════════════════════════════════════
+// Global obstacle registry used during level generation to keep
+// every obstacle a minimum distance apart from every other one.
+// Using simplified collision shapes (circles, plus rects for patrol
+// lanes) keeps every spacing check cheap and exact — per the 2D-games
+// principle of preferring simplified collision over precise shapes.
+let _occupied = [];      // circular claims: {x,y,r}
+let _occupiedRects = []; // rectangular claims: {x,y,w,h} (defender patrol lanes)
+
+function _farEnough(x, y, minDist) {
+  for (const o of _occupied) {
+    if (Math.hypot(x - o.x, y - o.y) < minDist + o.r) return false;
+  }
+  for (const r of _occupiedRects) {
+    // Distance from point to rect (0 if inside)
+    const dx = Math.max(r.x - x, 0, x - (r.x + r.w));
+    const dy = Math.max(r.y - y, 0, y - (r.y + r.h));
+    if (Math.hypot(dx, dy) < minDist) return false;
+  }
+  return true;
+}
+function _claim(x, y, r) { _occupied.push({x, y, r}); }
+function _claimRect(x, y, w, h) { _occupiedRects.push({x, y, w, h}); }
+
+// Rejection-sample a valid (x,y) using `gen()` to propose candidates and
+// `valid(x,y)` to accept/reject. Returns null (skips the obstacle) rather
+// than ever falling back to an unchecked, possibly-overlapping position.
+function _findSpot(gen, valid, maxAttempts) {
+  for (let i = 0; i < maxAttempts; i++) {
+    const p = gen();
+    if (valid(p.x, p.y)) return p;
+  }
+  return null;
+}
+
+// Lightweight screen-shake: short duration, diminishing intensity,
+// used sparingly (only on goal and on instant-death spike hits).
+const screenShake = { t: 0, mag: 0, total: 1 };
+function triggerShake(mag, duration) { screenShake.mag = mag; screenShake.t = duration; screenShake.total = duration || 1; }
+
+function initLevel() {
+  const lv = LEVELS[currentLevel];
+  goalW = W()*lv.gw; goalX=(W()-goalW)/2;
+
+  // Seed this level's RNG from its index — every value drawn below
+  // (wind direction, patrol speeds, obstacle cell placement) comes
+  // from this single deterministic stream, so the exact same level
+  // always produces the exact same layout. Replaying level 37 always
+  // shows you level 37 — that's what makes practice/skill meaningful.
+  levelRng = mulberry32(((currentLevel+1) * 2654435761) >>> 0);
+
+  windForce=lv.wind*(levelRng()>0.5?1:-1);
+  isMirror=lv.mirror;
+  shotTaken=false; dragStart=null; dragCurrent=null;
+  levelAttempts=0;
+  screenShake.t = 0; screenShake.mag = 0;
+  _occupied = [];
+  _occupiedRects = [];
+
+  ball={x:W()/2,y:H()*0.76,vx:0,vy:0,r:15,moving:false,scored:false,_tp:false,squash:1,trail:[]};
+  // Reserve space around the ball start so nothing spawns on top of it
+  _claim(ball.x, ball.y, 70);
+
+  const GAP = 20; // minimum visual gap between obstacle edges (wider = less congested, cleaner reads)
+  const goalLaneBottom = goalY + goalH + 60;
+  const inGoalLane = (x,y) => (y < goalLaneBottom) && (x > goalX-26) && (x < goalX+goalW+26);
+
+  // ── DEFENDERS ──────────────────────────────────────────────
+  // Max 2 defenders. Their patrol paths are confined to separate,
+  // non-overlapping lanes so the two paths never cross. Defenders
+  // patrol the UPPER half of the field (just below the goal) and
+  // deliberately leave the LOWER half clear for spinners/bouncers/
+  // killers, so the two obstacle families never fight for space.
+  defenders=[];
+  const numDef = Math.min(2, lv.def);
+  const DEF_ZONE_TOP = goalY + goalH + 36;
+  const DEF_ZONE_BOTTOM = H()*0.46;
+  if (numDef === 1) {
+    const y = (DEF_ZONE_TOP+DEF_ZONE_BOTTOM)/2;
+    const range = W()*0.26;
+    const x = W()*0.5;
+    const spd = 1.6 + levelRng()*0.6;
+    defenders.push({x,y,bx:x,by:y,range,spd,axis:'x',dir:1,r:18,phase:levelRng()*10});
+    _claimRect(x-range-18, DEF_ZONE_TOP, (range+18)*2, DEF_ZONE_BOTTOM-DEF_ZONE_TOP);
+  } else if (numDef === 2) {
+    // Two defenders: split into two vertical lanes (left lane / right lane),
+    // each patrolling a short vertical segment within the upper defender
+    // zone, so their paths never cross horizontally and the claimed
+    // rectangles stay compact (not spanning the whole field height).
+    const laneXs = [W()*0.30, W()*0.70];
+    const speeds = [1.4, 2.2]; // distinct speeds per defender
+    const range = (DEF_ZONE_BOTTOM-DEF_ZONE_TOP)/2 - 8;
+    const y = (DEF_ZONE_TOP+DEF_ZONE_BOTTOM)/2;
+    for (let i=0;i<2;i++) {
+      const x = laneXs[i];
+      defenders.push({x,y,bx:x,by:y,range,spd:speeds[i]+levelRng()*0.3,axis:'y',dir: i===0?1:-1,r:18,phase:levelRng()*10});
+      _claimRect(x-18-GAP, y-range-18, (18+GAP)*2, (range+18)*2);
+    }
+  }
+
+  // ── SHARED ZONE GRID for killers / spinners / bouncers / portals ──
+  // Rather than letting every obstacle type independently rejection-
+  // sample the same crowded region (which starves whichever runs
+  // last), the open lower field is divided into a fine shuffled grid
+  // of cells and each obstacle claims exactly one cell. This guarantees
+  // fair, even spacing and removes inter-type contention entirely.
+  // Spinners have by far the largest footprint, so they're placed
+  // first and get first pick of cells; killers, portals, then
+  // bouncers follow in decreasing footprint/priority order.
+  const zoneTop = Math.max(DEF_ZONE_BOTTOM + GAP, goalY + goalH + 56);
+  const zoneBottom = H()*0.90;
+  const cols = 6, rows = 9; // finer grid — verified to fit every obstacle on the densest (Tier 7/8) levels
+  const cellW = (W()*0.88) / cols, cellH = (zoneBottom - zoneTop) / rows;
+  const cellX0 = W()*0.06;
+  let cells = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      cells.push({
+        cx: cellX0 + c*cellW + cellW/2,
+        cy: zoneTop + r*cellH + cellH/2,
+        w: cellW, h: cellH
+      });
+    }
+  }
+  // Shuffle (Fisher–Yates) so obstacle types don't all cluster in reading order
+  for (let i = cells.length-1; i>0; i--) {
+    const j = Math.floor(levelRng()*(i+1));
+    [cells[i], cells[j]] = [cells[j], cells[i]];
+  }
+  // Pull a random point from inside a cell, with small inset jitter
+  function _pointInCell(cell, inset) {
+    const jx = (levelRng()-0.5) * Math.max(0, cell.w - inset*2);
+    const jy = (levelRng()-0.5) * Math.max(0, cell.h - inset*2);
+    return { x: cell.cx + jx, y: cell.cy + jy };
+  }
+  // Claim the next cell that satisfies `valid(x,y)`, trying cells in
+  // shuffled order and putting back any that don't work (so a single
+  // failed attempt never starves a later obstacle of a usable cell).
+  function _claimNextCell(inset, valid) {
+    for (let i = 0; i < cells.length; i++) {
+      const cell = cells[i];
+      const p = _pointInCell(cell, inset);
+      if (valid(p.x, p.y)) {
+        cells.splice(i, 1);
+        return p;
+      }
+    }
+    return null;
+  }
+
+  // ── SPINNERS — placed first: by far the largest footprint of any ──
+  // obstacle type (a spinning bar needs roughly 2x the clearance of a
+  // killer or bouncer), so it gets first pick of cells. Placing the
+  // pickiest shape last was starving it of room on the densest levels;
+  // standard bin-packing practice is to place the hardest-to-fit item
+  // first. Never placed directly in front of the goal.
+  spinners=[];
+  const spinLen = W()*0.115; // bar half-length
+  for (let i=0;i<lv.spin;i++) {
+    const p = _claimNextCell(spinLen*0.5, (x,y)=> !inGoalLane(x,y) && _farEnough(x, y, spinLen+10));
+    if (p) {
+      spinners.push({x:p.x,y:p.y,len:spinLen,spd:(0.020+levelRng()*0.010)*(levelRng()>0.5?1:-1),angle:levelRng()*Math.PI*2});
+      _claim(p.x, p.y, spinLen+10);
+    }
+  }
+
+  // ── KILLERS — instant-death spikes ──────────────────────────
+  // Excluded from the goal lane: a static instant-fail hazard sitting
+  // right under the goal mouth would make some shots structurally
+  // impossible rather than just risky, which is never acceptable.
+  killers=[];
+  for(let i=0;i<lv.killers;i++){
+    const p = _claimNextCell(17, (x,y)=> !inGoalLane(x,y) && _farEnough(x,y,17+GAP*0.5));
+    if (p) { killers.push({x:p.x,y:p.y,r:17,angle:0}); _claim(p.x,p.y,17); }
+  }
+
+  // ── PORTALS (max 2 pairs) ────────────────────────────────────
+  // Each pair just needs its two ends reasonably far apart so the
+  // teleport feels meaningful — no strict left/right requirement,
+  // which previously made placement fail too often on crowded levels.
+  // Placed before bouncers since portals are capped (max 2 pairs)
+  // and more central to a level's identity than decorative bouncers.
+  portals=[];
+  const numPairs = Math.min(2, lv.portalPairs||0);
+  const cs=['#9b30ff','#ff6600'];
+  for(let i=0;i<numPairs;i++){
+    const spotA = _claimNextCell(16, (x,y)=>_farEnough(x,y,16+GAP*0.5));
+    if (spotA) _claim(spotA.x, spotA.y, 16);
+    const spotB = _claimNextCell(16, (x,y)=>_farEnough(x,y,16+GAP*0.5) && (!spotA || Math.hypot(x-spotA.x,y-spotA.y)>70));
+    if (spotB) _claim(spotB.x, spotB.y, 16);
+    if (spotA && spotB) {
+      portals.push({a:{x:spotA.x,y:spotA.y,r:16,c:cs[i%2]}, b:{x:spotB.x,y:spotB.y,r:16,c:cs[i%2]}});
+    }
+    // If either end couldn't be placed, skip this pair entirely —
+    // a lone unpaired portal would be useless/confusing anyway.
+  }
+
+  // ── BOUNCERS ───────────────────────────────────────────────
+  // Placed last — bouncers are the most numerous-but-flexible
+  // obstacle and look fine wherever a cell happens to be free.
+  // Also excluded from the goal lane so a lucky/unlucky super-bounce
+  // right at the goal mouth can't trivialize or ruin a shot.
+  bouncers=[];
+  for(let i=0;i<lv.bounce;i++){
+    const p = _claimNextCell(15, (x,y)=> !inGoalLane(x,y) && _farEnough(x,y,15+GAP*0.6));
+    if (p) { bouncers.push({x:p.x,y:p.y,r:15,pulse:0}); _claim(p.x,p.y,15); }
+  }
+
+  updateHUD(); showBanner();
+}
+
+function showBanner(){
+  const lv=LEVELS[currentLevel];
+  document.getElementById('lv-num').textContent=currentLevel+1;
+  document.getElementById('lv-name').textContent=lv.name;
+  document.getElementById('lv-world').textContent=lv.worldName;
+  document.getElementById('level-banner').classList.add('show');
+  levelBannerTimer=110;
+}
+
+function updateHUD(){
+  document.getElementById('h-level').textContent=`LV ${currentLevel+1}`;
+  document.getElementById('h-score-val').textContent=totalGoals;
+}
+
+// ═══════════════════════════════════════
+// PHYSICS
+// ═══════════════════════════════════════
+const FRICTION=0.989; // closer to 1 = ball slides further, feels heavier/smoother
+
+function updateObstacles(){
+  defenders.forEach(d=>{
+    if(d.axis==='x'){d.x+=d.spd*d.dir;if(Math.abs(d.x-d.bx)>d.range)d.dir*=-1;}
+    else{d.y+=d.spd*d.dir;if(Math.abs(d.y-d.by)>d.range)d.dir*=-1;}
+  });
+  spinners.forEach(s=>s.angle+=s.spd);
+  killers.forEach(k=>k.angle+=0.018);
+}
+
+function updateBall(){
+  if(!ball.moving||ball.scored) return;
+
+  // Squash pulse eases back to neutral every frame regardless of new impacts
+  ball.squash += (1-ball.squash)*0.22;
+
+  ball.vx+=windForce*0.03; ball.vx*=FRICTION; ball.vy*=FRICTION;
+  ball.x+=ball.vx; ball.y+=ball.vy;
+
+  // Motion trail (capped — cheap fixed-size ring, no per-frame alloc churn)
+  ball.trail.push({x:ball.x,y:ball.y});
+  if(ball.trail.length>8) ball.trail.shift();
+
+  if(ball.x-ball.r<0){ball.x=ball.r;ball.vx=Math.abs(ball.vx)*0.78;ball.squash=0.72;}
+  if(ball.x+ball.r>W()){ball.x=W()-ball.r;ball.vx=-Math.abs(ball.vx)*0.78;ball.squash=0.72;}
+  if(ball.y-ball.r<0){ball.y=ball.r;ball.vy=Math.abs(ball.vy)*0.74;ball.squash=0.72;}
+  if(ball.y+ball.r>H()){ball.y=H()-ball.r;ball.vy=-Math.abs(ball.vy)*0.78;ball.squash=0.72;}
+
+  // Goal
+  if(ball.y-ball.r<goalY+goalH&&ball.y+ball.r>goalY&&ball.x>goalX&&ball.x<goalX+goalW&&ball.vy<0){
+    ball.scored=true;ball.moving=false;onGoal();return;
+  }
+
+  // Defenders — deflect
+  defenders.forEach(d=>{
+    const dx=ball.x-d.x,dy=ball.y-d.y,dist=Math.hypot(dx,dy);
+    if(dist<ball.r+d.r&&dist>0.01){
+      const nx=dx/dist,ny=dy/dist,spd=Math.hypot(ball.vx,ball.vy);
+      ball.vx=nx*spd*0.82;ball.vy=ny*spd*0.82;
+      ball.x=d.x+nx*(ball.r+d.r+1);ball.y=d.y+ny*(ball.r+d.r+1);
+      ball.squash=0.66;
+    }
+  });
+
+  // Bouncers — very bouncy (coefficient > 1 to add energy)
+  bouncers.forEach(b=>{
+    const dx=ball.x-b.x,dy=ball.y-b.y,dist=Math.hypot(dx,dy);
+    if(dist<ball.r+b.r&&dist>0.01){
+      const nx=dx/dist,ny=dy/dist,dot=ball.vx*nx+ball.vy*ny;
+      // Restitution 1.6 = superelastic bounce
+      ball.vx-=2*dot*nx*1.6;ball.vy-=2*dot*ny*1.6;
+      // Clamp speed so ball doesn't go insane
+      const spd=Math.hypot(ball.vx,ball.vy);
+      if(spd>MAX_SPEED*1.4){ball.vx=ball.vx/spd*MAX_SPEED*1.4;ball.vy=ball.vy/spd*MAX_SPEED*1.4;}
+      ball.x=b.x+nx*(ball.r+b.r+2);ball.y=b.y+ny*(ball.r+b.r+2);
+      ball.squash=0.52;
+    }
+  });
+
+  // Spinners — solid rect collision
+  spinners.forEach(s=>{
+    // Transform ball into spinner local space
+    const cos=Math.cos(-s.angle),sin=Math.sin(-s.angle);
+    const dx=ball.x-s.x,dy=ball.y-s.y;
+    const lx=dx*cos-dy*sin;
+    const ly=dx*sin+dy*cos;
+    const hw=s.len, hh=10+ball.r; // half extents plus ball radius
+    if(Math.abs(lx)<hw+ball.r && Math.abs(ly)<hh){
+      // Penetration depths
+      const overX=hw+ball.r-Math.abs(lx);
+      const overY=hh-Math.abs(ly);
+      // Push out along shortest axis
+      let nx_l=0,ny_l=0;
+      if(overX<overY){ nx_l=lx<0?-1:1; } else { ny_l=ly<0?-1:1; }
+      // Transform normal back to world
+      const nx_w=nx_l*Math.cos(s.angle)-ny_l*Math.sin(s.angle);
+      const ny_w=nx_l*Math.sin(s.angle)+ny_l*Math.cos(s.angle);
+      const dot=ball.vx*nx_w+ball.vy*ny_w;
+      if(dot<0){
+        ball.vx-=1.85*dot*nx_w;
+        ball.vy-=1.85*dot*ny_w;
+        ball.squash=0.70;
+      }
+      // Push out
+      const penetration=Math.min(overX,overY)+1;
+      ball.x+=nx_w*penetration;
+      ball.y+=ny_w*penetration;
+    }
+  });
+
+  // Portals
+  portals.forEach(pair=>{
+    [pair.a,pair.b].forEach((p,pi)=>{
+      const o=pi===0?pair.b:pair.a;
+      if(!ball._tp&&Math.hypot(ball.x-p.x,ball.y-p.y)<p.r+ball.r){
+        ball.x=o.x;ball.y=o.y;ball._tp=true;
+        ball.trail.length=0; // don't draw a streak across the field on teleport
+        setTimeout(()=>{ball._tp=false;},450);
+      }
+    });
+  });
+
+  // Killers — instant death on touch
+  for(const k of killers){
+    if(Math.hypot(ball.x-k.x,ball.y-k.y)<ball.r+k.r){
+      ball.moving=false; shotTaken=true;
+      flash('rgba(220,0,0,0.45)');
+      triggerShake(8,16);
+      if(navigator.vibrate) navigator.vibrate([20,30,20]);
+      saveProgress();
+      setTimeout(()=>showResult(false,'dead','DEAD!',`Hit a spike on level ${currentLevel+1}!`),400);
+      return;
+    }
+  }
+
+  if(Math.hypot(ball.vx,ball.vy)<0.25){
+    ball.vx=0;ball.vy=0;ball.moving=false;
+    if(shotTaken&&!ball.scored) setTimeout(onMiss,300);
+  }
+}
+
+function closestOnSeg(px,py,ax,ay,bx,by){
+  const abx=bx-ax,aby=by-ay;
+  const t=Math.max(0,Math.min(1,((px-ax)*abx+(py-ay)*aby)/(abx*abx+aby*aby)));
+  return{x:ax+t*abx,y:ay+t*aby};
+}
+
+// ═══════════════════════════════════════
+// EVENTS
+// ═══════════════════════════════════════
+function onGoal(){
+  totalGoals++;
+  completedLevels[currentLevel] = true;
+  const attemptsThisClear = levelAttempts; // includes the successful shot (counted in shoot())
+  if(bestAttempts[currentLevel]===undefined || attemptsThisClear < bestAttempts[currentLevel]){
+    bestAttempts[currentLevel] = attemptsThisClear;
+  }
+  if(currentLevel+1>highestUnlocked) highestUnlocked=currentLevel+1;
+  saveProgress();
+  flash('rgba(50,220,90,0.35)');
+  triggerShake(5,10);
+  if(navigator.vibrate) navigator.vibrate(30);
+  const isLast = currentLevel+1 >= LEVELS.length;
+  setTimeout(()=>showResult(true, isLast?'champion':'goal', isLast?'CHAMPION!':'GOAL!', isLast?'You beat every level!':`Level ${currentLevel+1} complete!`), 700);
+}
+function onMiss(){
+  if(ball&&ball.scored)return;
+  flash('rgba(220,40,40,0.28)');
+  if(navigator.vibrate) navigator.vibrate(15);
+  saveProgress();
+  setTimeout(()=>showResult(false,'miss','MISSED!',`Level ${currentLevel+1} — try again!`),700);
+}
+
+function flash(color){
+  const el=document.getElementById('goal-flash');
+  el.style.background=color;el.style.opacity='1';
+  setTimeout(()=>el.style.opacity='0',400);
+}
+
+const RESULT_ICONS = {
+  goal: `<svg width="64" height="64" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#fff" stroke="#222" stroke-width="0.6"/><circle cx="12" cy="12" r="2.6" fill="#222"/><circle cx="12" cy="6.2" r="1.6" fill="#222"/><circle cx="7" cy="9.6" r="1.6" fill="#222"/><circle cx="9" cy="15.4" r="1.6" fill="#222"/><circle cx="15" cy="15.4" r="1.6" fill="#222"/><circle cx="17" cy="9.6" r="1.6" fill="#222"/></svg>`,
+  miss: `<svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10" stroke="rgba(255,255,255,0.35)" stroke-width="1.5"/><line x1="8" y1="8" x2="16" y2="16"/><line x1="16" y1="8" x2="8" y2="16"/></svg>`,
+  dead: `<svg width="64" height="64" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 3 1.6 4.8 2.4 6.2.5.8.6 1.3.6 2.3v1.5a1 1 0 0 0 1 1h1.5v-2h1v2h1.5v-2h1v2H16a1 1 0 0 0 1-1v-1.5c0-1 .1-1.5.6-2.3C18.4 13.8 19 12 19 9a7 7 0 0 0-7-7z" fill="#fff"/><circle cx="9.3" cy="9.5" r="1.6" fill="#c62828"/><circle cx="14.7" cy="9.5" r="1.6" fill="#c62828"/></svg>`,
+  champion: `<svg width="64" height="64" viewBox="0 0 24 24" fill="#ffd54f"><path d="M7 4h10v3a5 5 0 0 1-5 5 5 5 0 0 1-5-5V4z"/><path d="M5 5H3v2a4 4 0 0 0 4 4V9a2 2 0 0 1-2-2V5zM19 5h2v2a4 4 0 0 1-4 4V9a2 2 0 0 0 2-2V5z"/><rect x="10.5" y="12" width="3" height="4"/><rect x="8" y="16" width="8" height="2.2" rx="0.5"/></svg>`
+};
+
+function showResult(won,iconKey,title,sub){
+  state='result';
+  document.getElementById('res-icon').innerHTML = RESULT_ICONS[iconKey] || (won?RESULT_ICONS.goal:RESULT_ICONS.miss);
+  document.getElementById('res-title').textContent=title||(won?'GOAL!':'MISSED!');
+  document.getElementById('res-sub').textContent=sub||'';
+  const nb=document.getElementById('res-next-btn');
+  if(won&&currentLevel+1<LEVELS.length){
+    nb.textContent='NEXT LEVEL';nb.style.display='';
+    nb.onclick=()=>{currentLevel++;saveProgress();startPlaying();};
+  } else if(won){
+    nb.textContent='CHAMPION!';nb.style.display='';
+    nb.onclick=()=>goHome();
+  } else {
+    nb.textContent='TRY AGAIN';nb.style.display='';
+    nb.onclick=()=>startPlaying();
+  }
+  document.getElementById('result-overlay').classList.add('show');
+}
+
+function shoot(ddx,ddy){
+  if(shotTaken||ball.moving||ball.scored)return;
+  const len=Math.hypot(ddx,ddy);
+  if(len<8)return;
+  const power=Math.min(len/MAX_DRAG,1);
+  let nx=-ddx/len,ny=-ddy/len;
+  if(isMirror)nx=-nx;
+  ball.vx=nx*power*MAX_SPEED;
+  ball.vy=ny*power*MAX_SPEED;
+  ball.moving=true;shotTaken=true;
+  levelAttempts++; totalAttempts++;
+  dragStart=null;dragCurrent=null;
+}
+
+// ═══════════════════════════════════════
+// GAME FRAME DRAW
+// ═══════════════════════════════════════
+function drawGameFrame(){
+  ctx.clearRect(0,0,W(),H());
+
+  ctx.save();
+  if(screenShake.t>0){
+    const f = screenShake.t/screenShake.total;
+    ctx.translate((Math.random()*2-1)*screenShake.mag*f, (Math.random()*2-1)*screenShake.mag*f);
+    screenShake.t--;
+  }
+
+  drawFieldOn(ctx,W(),H());
+  drawGoalOn(ctx,W(),currentLevel);
+
+  if(windForce!==0){
+    ctx.save();ctx.globalAlpha=0.38;
+    ctx.fillStyle='rgba(255,255,255,0.85)';
+    ctx.font='bold 12px Arial';ctx.textAlign=windForce>0?'left':'right';
+    ctx.fillText(windForce>0?'→→ WIND':'WIND ←←',windForce>0?10:W()-10,H()*0.5);
+    ctx.restore();
+  }
+
+  portals.forEach(p=>{drawPortalOn(ctx,p.a);drawPortalOn(ctx,p.b);});
+  bouncers.forEach(b=>drawBouncerOn(ctx,b));
+  spinners.forEach(s=>drawSpinnerOn(ctx,s));
+  killers.forEach(k=>drawKillerOn(ctx,k));
+  defenders.forEach((d,i)=>drawDefenderOn(ctx,d,i));
+
+  drawPowerLine();
+  drawBallTrail(ctx, ball);
+  const spd = Math.hypot(ball.vx,ball.vy);
+  const stretchAmt = ball.moving ? Math.min(0.42, spd/MAX_SPEED*0.40) : 0;
+  const stretchAngle = (ball.moving && spd>0.4) ? Math.atan2(ball.vy,ball.vx) : 0;
+  drawBallOn(ctx,ball.x,ball.y,ball.r,!shotTaken&&!ball.moving,ball.moving,ball.squash,stretchAngle,stretchAmt);
+
+  if(isMirror){
+    ctx.save();ctx.globalAlpha=0.06;ctx.fillStyle='#8800cc';ctx.fillRect(0,0,W(),H());
+    ctx.globalAlpha=0.5;ctx.fillStyle='#cc99ff';ctx.font='bold 11px Arial';ctx.textAlign='center';
+    ctx.fillText('⟺ MIRRORED',W()/2,H()-48);ctx.restore();
+  }
+  ctx.restore();
+}
+
+
+function drawPowerLine(){
+  if(!dragStart||!dragCurrent||shotTaken)return;
+  const dx=dragCurrent.x-dragStart.x,dy=dragCurrent.y-dragStart.y;
+  const len=Math.hypot(dx,dy);
+  if(len<5)return;
+
+  const bx=ball.x,by=ball.y;
+  const sx=W()/app.clientWidth,sy=H()/app.clientHeight;
+  const fx=dragCurrent.x*sx,fy=dragCurrent.y*sy;
+  const power=Math.min(len/MAX_DRAG,1);
+  const nx=-dx/len,ny=-dy/len;
+
+  ctx.save();ctx.lineCap='round';
+  const segs=30;
+  for(let i=0;i<segs;i++){
+    const t0=i/segs,t1=(i+1)/segs;
+    const x0=bx+(fx-bx)*t0,y0=by+(fy-by)*t0;
+    const x1=bx+(fx-bx)*t1,y1=by+(fy-by)*t1;
+    const w=(1-t0)*11*power+0.8;
+    const r=Math.round(power*230),g=Math.round((1-power*0.7)*200);
+    ctx.strokeStyle=`rgba(${r},${g},30,${0.78*(1-t0*0.45)})`;
+    ctx.lineWidth=w;
+    ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();
+  }
+  const al=44*power,ax=bx+nx*al,ay=by+ny*al;
+  ctx.strokeStyle=`rgba(255,255,255,${0.6+power*0.4})`;
+  ctx.lineWidth=2;ctx.setLineDash([5,6]);
+  ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(ax,ay);ctx.stroke();
+  ctx.setLineDash([]);
+  const ang=Math.atan2(ny,nx);
+  ctx.fillStyle=`rgba(255,255,255,${0.7+power*0.3})`;
+  ctx.beginPath();
+  ctx.moveTo(ax,ay);
+  ctx.lineTo(ax-12*Math.cos(ang-0.4),ay-12*Math.sin(ang-0.4));
+  ctx.lineTo(ax-12*Math.cos(ang+0.4),ay-12*Math.sin(ang+0.4));
+  ctx.closePath();ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.85)';
+  ctx.font='bold 12px Arial';ctx.textAlign='center';
+  ctx.fillText(`${Math.round(power*100)}%`,fx,fy-16);
+  ctx.restore();
+}
+
+// ═══════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════
+function goHome(){
+  state='home';
+  document.getElementById('result-overlay').classList.remove('show');
+  document.getElementById('hud').classList.remove('show');
+  document.getElementById('level-banner').classList.remove('show');
+  gc.classList.remove('active');
+  setupBgObjects();
+  bgCanvas.classList.add('blurred');
+  document.getElementById('homescreen').classList.remove('hidden');
+  updateHomeUI();
+}
+
+function startPlaying(){
+  state='playing';
+  document.getElementById('result-overlay').classList.remove('show');
+  document.getElementById('homescreen').classList.add('hidden');
+  bgCanvas.classList.remove('blurred');
+  setTimeout(()=>{
+    gc.classList.add('active');
+    document.getElementById('hud').classList.add('show');
+    initLevel();
+  },350);
+}
+
+function updateHomeUI(){
+  const lv=LEVELS[Math.min(currentLevel,LEVELS.length-1)];
+  document.getElementById('home-current-lv').textContent=`Level ${currentLevel+1} — ${lv.name}`;
+  goalW=W()*lv.gw;goalX=(W()-goalW)/2;
+}
+
+const LS_ICONS = {
+  locked: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`,
+  done: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="4,12 9,17 20,6"/></svg>`,
+  play: `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>`
+};
+function buildLevelSelect(){
+  const grid=document.getElementById('ls-grid');
+  grid.innerHTML='';
+  document.getElementById('ls-overall-progress').textContent = `${highestUnlocked}/${LEVELS.length} CLEARED`;
+
+  let scrollTarget=null;
+  let idx=0;
+  WORLDS.forEach((w,wi)=>{
+    const startIdx=idx, endIdx=idx+w.count;
+    const doneInWorld=Math.min(w.count, Math.max(0, highestUnlocked-startIdx));
+
+    const section=document.createElement('div');
+    section.className='ls-world-section';
+    const header=document.createElement('div');
+    header.className='ls-world-header';
+    header.innerHTML=`<div class="ls-world-name">WORLD ${wi+1} · ${w.name.toUpperCase()}</div><div class="ls-world-progress">${doneInWorld}/${w.count}</div>`;
+    section.appendChild(header);
+
+    const subgrid=document.createElement('div');
+    subgrid.className='ls-world-grid';
+    for(let i=startIdx;i<endIdx;i++){
+      const lv=LEVELS[i];
+      const done=i<highestUnlocked, curr=i===currentLevel, locked=i>highestUnlocked;
+      const el=document.createElement('div');
+      el.className='ls-item'+(done?' done':'')+(curr?' current':'')+(locked?' locked':'');
+      const badge = locked?LS_ICONS.locked:(done?LS_ICONS.done:LS_ICONS.play);
+      el.innerHTML=`<div class="ls-num">LV ${i+1}</div><div class="ls-name">${lv.name}</div><div class="ls-badge">${badge}</div>`;
+      if(!locked) el.addEventListener('click',()=>{
+        currentLevel=i;
+        saveProgress();
+        document.getElementById('level-select').classList.remove('show');
+        startPlaying();
+      });
+      if(curr) scrollTarget=el;
+      subgrid.appendChild(el);
+    }
+    section.appendChild(subgrid);
+    grid.appendChild(section);
+    idx=endIdx;
+  });
+
+  if(scrollTarget){
+    requestAnimationFrame(()=>scrollTarget.scrollIntoView({block:'center'}));
+  }
+}
+
+// ═══════════════════════════════════════
+// INPUT
+// ═══════════════════════════════════════
+function getPos(cx,cy){const r=app.getBoundingClientRect();return{x:cx-r.left,y:cy-r.top};}
+function onDown(x,y){if(state!=='playing'||shotTaken||ball.moving)return;dragStart={x,y};dragCurrent={x,y};}
+function onMove(x,y){if(dragStart)dragCurrent={x,y};}
+function onUp(x,y){if(!dragStart||state!=='playing')return;shoot(x-dragStart.x,y-dragStart.y);dragStart=null;dragCurrent=null;}
+
+gc.addEventListener('touchstart',e=>{e.preventDefault();const t=e.touches[0];const p=getPos(t.clientX,t.clientY);onDown(p.x,p.y);},{passive:false});
+gc.addEventListener('touchmove',e=>{e.preventDefault();const t=e.touches[0];const p=getPos(t.clientX,t.clientY);onMove(p.x,p.y);},{passive:false});
+gc.addEventListener('touchend',e=>{e.preventDefault();const t=e.changedTouches[0];const p=getPos(t.clientX,t.clientY);onUp(p.x,p.y);},{passive:false});
+gc.addEventListener('mousedown',e=>{const p=getPos(e.clientX,e.clientY);onDown(p.x,p.y);});
+gc.addEventListener('mousemove',e=>{const p=getPos(e.clientX,e.clientY);onMove(p.x,p.y);});
+gc.addEventListener('mouseup',e=>{const p=getPos(e.clientX,e.clientY);onUp(p.x,p.y);});
+
+// ═══════════════════════════════════════
+// BUTTONS
+// ═══════════════════════════════════════
+document.getElementById('play-btn').addEventListener('click',()=>{currentLevel=Math.min(highestUnlocked,LEVELS.length-1);saveProgress();startPlaying();});
+document.getElementById('levels-btn').addEventListener('click',()=>{buildLevelSelect();document.getElementById('level-select').classList.add('show');});
+document.getElementById('ls-close-btn').addEventListener('click',()=>document.getElementById('level-select').classList.remove('show'));
+document.getElementById('hud-home-btn').addEventListener('click',()=>goHome());
+document.getElementById('res-home-btn').addEventListener('click',()=>goHome());
+
+// ═══════════════════════════════════════
+// MAIN LOOP
+// ═══════════════════════════════════════
+function loop(){
+  requestAnimationFrame(loop);
+  updateBgObjects();
+  drawBgFrame();
+  if(state==='playing'){
+    if(levelBannerTimer>0){levelBannerTimer--;if(levelBannerTimer===0)document.getElementById('level-banner').classList.remove('show');}
+    updateObstacles();
+    updateBall();
+    drawGameFrame();
+  }
+}
+
+// BOOT
+loadProgress();
+goalW=W()*LEVELS[Math.min(currentLevel,LEVELS.length-1)].gw; goalX=(W()-goalW)/2;
+setupBgObjects();updateHomeUI();
+bgCanvas.classList.add('blurred');
+loop();
+</script>
+</body>
+</html>
